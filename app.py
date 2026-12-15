@@ -1,7 +1,7 @@
 # Run with: streamlit run app.py
-# (If "streamlit" isn't recognized, use: python -m streamlit run app.py
+# (If that doesn't work, try: python -m streamlit run app.py
 #  or on Windows: py -m streamlit run app.py)
-# Needs: streamlit, pandas, matplotlib, pydeck (listed in requirements.txt)
+# Libraries needed: streamlit, pandas, matplotlib, pydeck (all in requirements.txt)
 
 """
 CS 230 Final Project: Cambridge Summer Stay Finder
@@ -29,17 +29,16 @@ find an affordable Airbnb. It answers three questions:
 #[DEPLOY] IDENTIFY & EXPLAIN
 # Link: https://cambridge-airbnb-finder-sv9rpmpjgmvknv2vmfb9kc.streamlit.app/
 #
-# I uploaded app.py, the data folder, and requirements.txt to GitHub and
-# deployed the app from there on Streamlit Community Cloud.
-# - Files: I used relative paths like data/airbnb_camb_listings.csv so the
-#   data loads on any computer, not just mine. The paths start from the
-#   folder app.py is in, so it works no matter where the app is run from.
-# - Libraries: requirements.txt lists streamlit, pandas, matplotlib (for
-#   the charts), and pydeck (for the map), so the server installs them
-#   before running the app.
-# - Favorites: Streamlit Cloud deletes favorites.csv when the app restarts.
-#   If the file is gone, load_favorites() just returns an empty list
-#   instead of crashing.
+# I put app.py, my data folder, and requirements.txt on GitHub, then
+# connected the repo to Streamlit Community Cloud to publish the app.
+# - Files: the file paths are relative (like data/airbnb_camb_listings.csv)
+#   and start from the folder app.py is in. That way the data still loads
+#   on someone else's computer, or if they run it from a different folder.
+# - Libraries: Streamlit Cloud reads requirements.txt and installs what's
+#   in it (streamlit, pandas, matplotlib for the charts, pydeck for the map).
+# - Favorites: Streamlit Cloud wipes favorites.csv every time the app
+#   restarts. When the file isn't there, load_favorites() gives back an
+#   empty list so the app doesn't crash.
 
 import os
 
@@ -52,20 +51,20 @@ import streamlit as st
 # Settings
 # ---------------------------------------------------------------------------
 
-# Relative paths so the app runs on another computer and on Streamlit Cloud.
-# APP_FOLDER is the folder app.py is in, so the data is found even if
-# someone runs the app from a different folder in the terminal.
+# APP_FOLDER is wherever app.py is saved. Building the paths from there
+# means the app can find the data no matter what folder the terminal is in.
 APP_FOLDER = os.path.dirname(os.path.abspath(__file__))
 LISTINGS_FILE = os.path.join(APP_FOLDER, "data", "airbnb_camb_listings.csv")
 REVIEWS_FILE = os.path.join(APP_FOLDER, "data", "airbnb_camb_reviews.csv")
-FAVORITES_FILE = os.path.join(APP_FOLDER, "favorites.csv")  # created the first time a listing is saved
+FAVORITES_FILE = os.path.join(APP_FOLDER, "favorites.csv")  # gets made the first time someone saves a listing
 
 #[DICT_DRIVEN] IDENTIFY & EXPLAIN
-# ROOM_TYPES holds everything about each room type: the label on the
-# buttons, the map color, the bar color, and the Home page description.
-# So if I want to change a color or add a room type, I only change it here.
-# LABEL_TO_ROOM_TYPE goes backwards, from the label the user clicks to the
-# name used in the data. PAGES does the same thing for the sidebar.
+# Everything about each room type lives in ROOM_TYPES: the button label,
+# the map color, the bar color, and the description on the Home page.
+# If I want to change a color or add a room type, this is the only place
+# I have to touch. LABEL_TO_ROOM_TYPE works the other way, turning the
+# label the user clicks into the name the data uses. PAGES does the same
+# kind of thing for the sidebar.
 # Example: user clicks "Entire place"
 #   -> LABEL_TO_ROOM_TYPE["Entire place"] = "Entire home/apt"
 #   -> map dots are blue [31, 119, 180] and the bars are "#1f77b4"
@@ -90,12 +89,12 @@ ROOM_TYPES = {
     },
 }
 
-# Lookup table to go from the label the user clicks back to the data value.
+# Flips ROOM_TYPES around so I can look up the data name from the label.
 LABEL_TO_ROOM_TYPE = {}
 for room_type, info in ROOM_TYPES.items():
     LABEL_TO_ROOM_TYPE[info["label"]] = room_type
 
-# Pages in the sidebar and the description shown under each one.
+# The sidebar pages, plus the short description shown under each one.
 PAGES = {
     "Home": "Start here: what the app does and how to read it.",
     "Find a Place": "Question 1: listings that fit your neighborhoods, room type, budget and stay.",
@@ -113,35 +112,37 @@ ALL_MONTHS = ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", 
 # ---------------------------------------------------------------------------
 
 def load_listings(path=LISTINGS_FILE):
-    # Read the listings file and clean the columns the app uses.
+    # Load the listings and clean up the columns I use.
     listings = pd.read_csv(path)
 
     #[STR_CLEAN] IDENTIFY & EXPLAIN
-    # Some names are blank or have extra spaces. .fillna gives blank names
-    # "Unnamed listing" and .str.strip removes spaces at the start and end.
-    # The price cleaning is a safety step: some Inside Airbnb files store
-    # prices as text like "$1,250.00". .str.replace removes the "$" and ","
-    # and pd.to_numeric makes it a number. In my file the prices are already
-    # numbers (like 356.0), so they stay the same.
+    # Some listing names are blank or have extra spaces around them.
+    # .fillna puts "Unnamed listing" in the blank ones and .str.strip cuts
+    # off the spaces at the start and end.
+    # The price part is just in case: some Inside Airbnb files have prices
+    # written like "$1,250.00". .str.replace takes out the "$" and the ","
+    # and pd.to_numeric turns what's left into a number. My file already
+    # has prices as numbers (like 356.0), so nothing changes for my data.
     # Example: "  Sunny room near MIT " -> "Sunny room near MIT"
     #          blank name -> "Unnamed listing"
     listings["name"] = listings["name"].fillna("Unnamed listing").astype(str).str.strip()
     price_text = listings["price"].astype(str).str.replace("$", "").str.replace(",", "")
     listings["price"] = pd.to_numeric(price_text, errors="coerce")
 
-    # A missing minimum stay means there is no minimum, so use 1 night.
+    # No minimum stay listed means no minimum, so I use 1 night.
     listings["minimum_nights"] = listings["minimum_nights"].fillna(1).astype(int)
 
-    # Listings without a location can't go on the map. Listings without a
-    # price are KEPT here because their reviews still count on the Demand page.
+    # I drop listings with no location since they can't show on the map.
+    # Listings with no price stay in, because their reviews still count on
+    # the Demand Over Time page.
     listings = listings.dropna(subset=["latitude", "longitude"])
     return listings
 
 
 def load_reviews(path=REVIEWS_FILE):
-    # Read the reviews file (one row per review). Dates look like
-    # "2021-07-29", so the first 7 characters are the month and the first
-    # 4 are the year. Reviews with no date can't go in a month, so drop them.
+    # Each row is one review. Dates look like "2021-07-29", so the first
+    # 7 characters give the month and the first 4 give the year. Reviews
+    # without a date can't be counted in a month, so I drop them.
     reviews = pd.read_csv(path)
     reviews = reviews.dropna(subset=["date"])
     reviews["month"] = reviews["date"].astype(str).str[:7]
@@ -156,10 +157,10 @@ def load_reviews(path=REVIEWS_FILE):
 # ---------------------------------------------------------------------------
 
 #[REUSE_FUNC] IDENTIFY & EXPLAIN
-# This gives back a list of neighborhoods, biggest first. I use it on two
-# pages. Find a Place uses the default (include_all=False) for the
-# checkboxes. Demand Over Time uses include_all=True to add
-# "All of Cambridge" to the top of the dropdown.
+# Returns the neighborhood names, with the ones that have the most listings
+# first. Two pages call it. Find a Place leaves include_all at its default
+# (False) to make the checkboxes. Demand Over Time sets include_all=True so
+# "All of Cambridge" shows up as the first option in the dropdown.
 # Example: Cambridgeport has 120 listings, Agassiz has 9
 #   neighborhood_list(priced) -> ["Cambridgeport", "Agassiz"]
 #   neighborhood_list(priced, include_all=True)
@@ -174,8 +175,9 @@ def neighborhood_list(priced, include_all=False):
 
 
 def filter_listings(listings, neighborhoods, room_type, max_price, nights=70):
-    # Four conditions joined with &: the right neighborhoods, the right room
-    # type, at or under the budget, and a minimum stay no longer than mine.
+    # A listing has to pass all four checks: it's in one of the picked
+    # neighborhoods, it's the right room type, it's within budget, and its
+    # minimum stay isn't longer than mine. Cheapest comes first.
     matches = listings[
         (listings["neighbourhood"].isin(neighborhoods))
         & (listings["room_type"] == room_type)
@@ -186,14 +188,14 @@ def filter_listings(listings, neighborhoods, room_type, max_price, nights=70):
 
 
 #[AI_REWRITE] REVISE / REWRITE
-# AI's version is commented out below. It put both filters in one long line
-# with & and lots of parentheses, which was hard to read. It also called the
-# results medians and counts even though they were tables, not numbers.
-# In my version each line does one thing and has a step comment: filter by
-# room type, then filter by reviews, then make the two pivot tables. I named
-# them median_table and count_table so it's clear what they are, and the
-# last step pulls out the price column. It gives the same answer, so I
-# didn't have to change the Compare Prices page.
+# The AI's version is commented out below. It crammed both filters into one
+# long line with & and a bunch of parentheses, so it was hard to read. It
+# also named the results medians and counts even though they were tables.
+# I split it up so every line does one thing, and gave each step a comment:
+# filter by room type, filter by reviews, then build the two pivot tables.
+# I called them median_table and count_table so you can tell what they are,
+# and the last step grabs the price column out of each. It gives the same
+# result as the AI's, so the Compare Prices page didn't need any changes.
 # Example: Agassiz $90, Agassiz $110, Cambridgeport $80
 #   -> medians: Cambridgeport 80, Agassiz 100
 #   -> counts: Agassiz 2, Cambridgeport 1
@@ -215,34 +217,35 @@ def filter_listings(listings, neighborhoods, room_type, max_price, nights=70):
 #     return medians["price"], counts["price"]
 
 def price_by_neighborhood(listings, room_type, min_reviews=0):
-    # Step 1: keep only the room type the user picked.
+    # Step 1: only keep the room type the user chose.
     subset = listings[listings["room_type"] == room_type]
 
-    # Step 2: keep only listings with at least min_reviews reviews.
+    # Step 2: only keep listings that have at least min_reviews reviews.
     subset = subset[subset["number_of_reviews"] >= min_reviews]
 
-    # Step 3: if nothing is left, return None so the page shows a warning.
-    # (pivot_table crashes on an empty table.)
+    # Step 3: if there's nothing left, send back None so the page can show
+    # a warning. (pivot_table breaks if the table is empty.)
     if len(subset) == 0:
         return None, None
 
-    # Step 4: a table with the median price for each neighborhood. I use the
-    # median because a few very expensive listings pull the average way up.
+    # Step 4: make a table of the median price in each neighborhood. I went
+    # with the median because a few super expensive listings throw off the
+    # average.
     median_table = subset.pivot_table(index="neighbourhood", values="price", aggfunc="median")
 
-    # Step 5: a table with how many listings each neighborhood has.
+    # Step 5: make a table of how many listings are in each neighborhood.
     count_table = subset.pivot_table(index="neighbourhood", values="price", aggfunc="count")
 
-    # Step 6: sort the medians cheapest first.
+    # Step 6: put the medians in order from cheapest to most expensive.
     median_table = median_table.sort_values("price")
 
-    # Step 7: send back just the price column from each table.
+    # Step 7: return only the price column from each table.
     return median_table["price"], count_table["price"]
 
 
 def reviews_per_month(reviews, listings, neighborhood, start_year, end_year):
-    # Count reviews in each month for one neighborhood (or all of Cambridge)
-    # between the two years, including months with zero reviews.
+    # Counts the reviews in each month for one neighborhood (or the whole
+    # city) between the two years. Months with no reviews still show up as 0.
     if neighborhood == "All of Cambridge":
         chosen = reviews
     else:
@@ -251,9 +254,9 @@ def reviews_per_month(reviews, listings, neighborhood, start_year, end_year):
 
     chosen = chosen[(chosen["year"] >= start_year) & (chosen["year"] <= end_year)]
 
-    # Every month in the range, so months with no reviews show as 0. Months
-    # after the last review in the file are skipped, because the data stops
-    # partway through the final year.
+    # Make a list of every month in the range so empty months show as 0.
+    # I stop at the last month in the file, since the data ends partway
+    # through the last year.
     last_month = reviews["month"].max()
     month_list = []
     for year in range(start_year, end_year + 1):
@@ -267,8 +270,8 @@ def reviews_per_month(reviews, listings, neighborhood, start_year, end_year):
 
 
 def busiest_month(counts):
-    # Find the month with the most reviews by checking every month in a
-    # loop, keeping track of the highest count seen so far.
+    # Goes through every month one at a time and remembers the one with the
+    # most reviews so far. Whatever it remembers at the end is the busiest.
     top_month = ""
     top_count = -1
     for month in counts.index:
@@ -279,18 +282,19 @@ def busiest_month(counts):
 
 
 #[FILE_IO] IDENTIFY & EXPLAIN
-# This lets users save listings to favorites.csv. save_favorite() adds a
-# line to the end of the file ("a" mode). load_favorites() reads each line,
-# splits it on commas, and makes it a dictionary. Clear all favorites uses
-# "w" mode, which empties the file. I remove commas from names so they
-# don't mess up the columns.
+# This is how users save listings they like to favorites.csv.
+# save_favorite() opens the file in "a" mode and adds one line to the end.
+# load_favorites() reads the file line by line, splits each line at the
+# commas, and turns it into a dictionary. The Clear all favorites button
+# opens it in "w" mode, which erases everything. I take commas out of the
+# names first so they don't throw off the columns.
 # Example: save_favorite(12345, "Sunny room", "Cambridgeport", 185.0)
 #   writes: 12345,Sunny room,Cambridgeport,185
 #   reading it gives: {"id": "12345", "name": "Sunny room",
 #                      "neighborhood": "Cambridgeport", "price": "185"}
 def load_favorites(path=FAVORITES_FILE):
-    # Read the favorites file into a list of dictionaries, one per saved
-    # listing. Each line looks like: id,name,neighborhood,price
+    # Turns the favorites file into a list of dictionaries, one for each
+    # saved listing. Every line is: id,name,neighborhood,price
     favorites = []
     try:
         with open(path, "r") as file:
@@ -304,13 +308,13 @@ def load_favorites(path=FAVORITES_FILE):
                         "price": parts[3],
                     })
     except FileNotFoundError:
-        favorites = []  # nothing has been saved yet
+        favorites = []  # the file doesn't exist yet because nothing's been saved
     return favorites
 
 
 def save_favorite(listing_id, name, neighborhood, price, path=FAVORITES_FILE):
-    # Add one listing to the end of the favorites file. Commas are removed
-    # from the name and neighborhood so they don't split into extra columns.
+    # Adds one listing to the bottom of the favorites file. I swap commas in
+    # the name and neighborhood for spaces so they don't make extra columns.
     name = str(name).replace(",", " ")
     neighborhood = str(neighborhood).replace(",", " ")
     with open(path, "a") as file:
@@ -349,7 +353,8 @@ def page_find_a_place(priced):
         "nightly budget, and how many nights you need."
     )
 
-    # One checkbox per neighborhood, biggest neighborhoods first.
+    # A checkbox for every neighborhood, starting with the biggest ones,
+    # spread across three columns.
     st.header("Neighborhoods")
     neighborhood_counts = priced["neighbourhood"].value_counts()
     left, middle, right = st.columns(3)
@@ -395,14 +400,14 @@ def page_find_a_place(priced):
         st.metric(f"Average cost for {nights} nights", f"${average * nights:,.0f}")
 
     # --- Map ---
-    # The color and radius columns are added to results first, then the map
-    # columns are picked out. (Adding them after picking the columns caused
-    # a pandas warning.)
+    # I add the color and radius columns to results first and then pick out
+    # the columns the map needs. Doing it the other way around gave me a
+    # pandas warning.
     colors = []
     for i in range(len(results)):
         colors.append(ROOM_TYPES[room_type]["map_color"])
     results["color"] = colors
-    # Bigger dots for cheaper listings so the best deals stand out.
+    # Cheaper listings get bigger dots so the good deals are easy to spot.
     results["radius"] = 40 + (max_price - results["price"]) / max_price * 80
     map_data = results[["name", "neighbourhood", "price", "minimum_nights",
                         "number_of_reviews", "latitude", "longitude", "color", "radius"]]
@@ -434,8 +439,8 @@ def page_find_a_place(priced):
 
     # --- Save a favorite ---
     st.header("Save a favorite")
-    # The neighborhood is in the label so two listings with the same name and
-    # price don't end up as the same dictionary key.
+    # I put the neighborhood in each label so two listings with the same
+    # name and price don't overwrite each other in the dictionary.
     choices = {}
     for index in results.index:
         label = (f"{results['name'][index]} - {results['neighbourhood'][index]} "
@@ -448,9 +453,10 @@ def page_find_a_place(priced):
         listing_id = str(results["id"][index])
 
         #[LIST_OF_DICTS] IDENTIFY & EXPLAIN
-        # load_favorites() gives a list of dictionaries, one for each saved
-        # listing. This loop gets the id from each one so I can check if
-        # the listing is already saved. That way it doesn't get saved twice.
+        # load_favorites() hands back a list of dictionaries, one for every
+        # saved listing. This loop pulls the id out of each one so I can see
+        # if the listing is already saved, which stops it from being saved
+        # twice.
         # Example: [{"id": "12345", ...}, {"id": "67890", ...}]
         #   -> saved_ids = ["12345", "67890"]
         #   saving 12345 again -> "That listing is already in your favorites."
@@ -473,8 +479,8 @@ def page_compare_prices(priced):
     )
     col1, col2 = st.columns(2)
     with col1:
-        # Same friendly labels as Find a Place; LABEL_TO_ROOM_TYPE turns the
-        # label back into the value in the data.
+        # Uses the same labels as Find a Place, and LABEL_TO_ROOM_TYPE turns
+        # the label back into the name the data uses.
         room_label = st.selectbox("Room type", list(LABEL_TO_ROOM_TYPE.keys()))
         room_type = LABEL_TO_ROOM_TYPE[room_label]
     with col2:
@@ -485,8 +491,8 @@ def page_compare_prices(priced):
         st.warning("No listings have that many reviews for this room type. Lower the minimum.")
         return
 
-    # Put the number of listings under each neighborhood name, e.g.
-    # "Agassiz (n=9)", so the user knows which bars rest on few listings.
+    # Each bar label also shows how many listings it's based on, like
+    # "Agassiz (n=9)", so you can tell which bars only have a few listings.
     bar_labels = []
     bar_values = []
     for name in medians.index:
@@ -530,14 +536,15 @@ def page_demand_over_time(priced, listings, reviews):
         first = int(reviews["year"].min())
         last = int(reviews["year"].max())
         if first == last:
-            # A slider needs two different ends, so with only one year of
-            # data there's nothing to pick.
+            # A slider needs a different start and end, so if the data is
+            # only one year there's nothing to slide.
             start_year = first
             end_year = last
             st.write(f"The data only covers {first}.")
         else:
-            # max() keeps the default from going below the first year, which
-            # would crash the slider if the data covers fewer than 5 years.
+            # max() makes sure the starting value isn't before the first
+            # year. Otherwise the slider crashes if there's less than 5
+            # years of data.
             start_year = st.slider("Start year", first, last, max(first, last - 5))
             end_year = st.slider("End year", first, last, last)
 
@@ -550,8 +557,8 @@ def page_demand_over_time(priced, listings, reviews):
         st.warning("No reviews for that neighborhood in those years. Try a wider range.")
         return
 
-    # A second line that only has values in June, July and August, so the
-    # summer months stand out in a different color.
+    # This builds a second line that only has numbers for June, July, and
+    # August, so summer shows up in its own color on the chart.
     summer_values = []
     summer_total = 0
     summer_months = 0
@@ -576,7 +583,7 @@ def page_demand_over_time(priced, listings, reviews):
     ax.legend(["Reviews per month", "Summer months (Jun-Aug)"])
     st.pyplot(fig)
 
-    # Average summer month vs. average other month.
+    # Compares an average summer month with an average non-summer month.
     if summer_months > 0 and other_months > 0 and other_total > 0:
         summer_avg = summer_total / summer_months
         other_avg = other_total / other_months
@@ -591,14 +598,15 @@ def page_demand_over_time(priced, listings, reviews):
         )
 
     #[MANUAL_CALC] IDENTIFY & EXPLAIN
-    # busiest_month() uses a loop to find the month with the most reviews.
-    # It goes through each month and keeps whichever one is highest so far.
-    # Then I check it against pandas counts.max() to make sure they match.
+    # busiest_month() finds the month with the most reviews using my own
+    # loop. It checks each month and holds on to whichever one is the
+    # highest so far. Then I compare its answer to pandas counts.max() to
+    # make sure my loop got it right.
     # Example: June 40, July 55, August 48
-    #   40 is highest so far -> June
-    #   55 is higher -> July
-    #   48 is not higher -> still July
-    #   loop says 55, counts.max() says 55 -> they match
+    #   40 is the highest so far -> June
+    #   55 beats 40 -> July
+    #   48 doesn't beat 55 -> still July
+    #   my loop says 55 and counts.max() says 55 -> they match
     top_month, top_count = busiest_month(counts)
     st.write(f"Busiest month: **{top_month}** with **{top_count} reviews**.")
     if top_count == counts.max():
@@ -606,8 +614,8 @@ def page_demand_over_time(priced, listings, reviews):
     else:
         st.warning(f"The loop found {top_count} but pandas .max() found {counts.max()}.")
 
-    # My addition for INPUT_CHECK (see the label at the bottom of the file):
-    # only show the COVID note when 2020 is in the years the user picked.
+    # This is what I added for INPUT_CHECK (the label is at the bottom of the
+    # file). The COVID note only shows up if 2020 is in the years picked.
     if start_year <= 2020 and end_year >= 2020:
         st.write("Caution: the big dip in 2020 is COVID-19.")
     st.write(
@@ -650,14 +658,14 @@ with st.sidebar:
     st.write(PAGES[page])
 
 #[INPUT_CHECK] AUGMENT
-# What AI's code did: the try/except shows a warning if the data files are
-# missing or broken, instead of the app crashing with a red error. If
-# statements on the pages warn the user when no neighborhoods are checked,
-# nothing fits the budget, no listings have enough reviews, the start year
-# is after the end year, or a listing is already in favorites.
-# What I added: on Demand Over Time, the note about the 2020 COVID dip used
-# to show every time, even when 2020 wasn't on the chart. Now an if
-# statement only shows it when 2020 is between the start and end years.
+# What the AI's code already did: the try/except catches missing or broken
+# data files and shows a warning instead of a big red error. The if
+# statements on each page warn the user when no neighborhoods are checked,
+# nothing is in their budget, no listings have enough reviews, the start
+# year comes after the end year, or a listing is already saved.
+# What I added: the COVID note on Demand Over Time used to show up every
+# time, even when 2020 wasn't on the chart. I added an if statement so it
+# only shows when 2020 is between the start and end years.
 # Example: Start 2022, End 2024 -> 2022 <= 2020 is False -> no COVID note
 #          Start 2019, End 2021 -> 2019 <= 2020 and 2021 >= 2020 -> note shows
 try:
